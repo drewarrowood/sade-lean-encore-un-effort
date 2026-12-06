@@ -1,0 +1,54 @@
+name: Lean Action CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: leanprover/lean-action@v1
+      - name: AXIOMS.md matches #print axioms
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.elan/bin:$PATH"
+          lake env lean Sade1795/Axioms.lean > /tmp/axioms.out
+          diff -u AXIOMS.txt /tmp/axioms.out
+          python3 - << 'PY'
+          from pathlib import Path
+          md = Path("AXIOMS.md").read_text()
+          txt = Path("AXIOMS.txt").read_text()
+          got = Path("/tmp/axioms.out").read_text()
+          if txt not in md:
+              raise SystemExit("AXIOMS.md does not contain AXIOMS.txt")
+          if "depends on axioms" in got or "sorryAx" in got:
+              raise SystemExit("unexpected axiom dependency:\n" + got)
+          required = [
+              "Sade1795.murder_does_not_outrage_nature",
+              "Sade1795.murder_does_not_outrage_nature_of_variation",
+              "Sade1795.Model.premises_satisfiable",
+              "Sade1795.Model.sat_conclusion_by_derivation",
+              "Sade1795.Model.without_d",
+              "Sade1795.Model.without_p3",
+              "Sade1795.Model.without_p1",
+              "Sade1795.Model.without_p2",
+              "Sade1795.Model.without_murder_is_destruction",
+              "Sade1795.Model.without_nature_counsels_murder",
+              "Sade1795.Model.extinction_clause_idle",
+          ]
+          for name in required:
+              line = f"'{name}' does not depend on any axioms"
+              if line not in got:
+                  raise SystemExit(f"missing {line}")
+          PY
+      - name: no sorry and no axiom declarations
+        run: |
+          set -euo pipefail
+          if grep -R -n -E '(^|[[:space:]])sorry([[:space:]]|$)|(^|[[:space:]])axiom[[:space:]]+' --include='*.lean' Sade1795.lean Sade1795; then
+            echo "found sorry or an axiom declaration"
+            exit 1
+          fi
